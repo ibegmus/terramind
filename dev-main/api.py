@@ -5,6 +5,7 @@ import time
 import re
 import secrets
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Response, Request, Query
 from files import extract_text, ALLOWED_EXT, MAX_SIZE, analyze_photo, decode_photo
@@ -19,6 +20,7 @@ import uvicorn
 
 import db
 import usage
+from storage import ROOT
 from runtime_info import runtime_info
 from conversations import (ConversationStore, ConversationExpired, ConversationBusy, ConversationCapacity)
 from request_queue import InferenceQueue, QueueFull, QuestionJob
@@ -114,6 +116,12 @@ class ChangePasswordRequest(BaseModel):
 class KnowledgeRequest(BaseModel):
     title: str
     content: str
+
+
+class TrainingPhotoRequest(BaseModel):
+    image: str = Field(min_length=1)
+    consent: bool = False
+    note: str = Field(default="", max_length=300)
 
 
 # ---------- Проверки доступа ----------
@@ -242,6 +250,39 @@ def history(request: Request, response: Response):
     user = current_user(request, required=True)
     response.headers['Cache-Control'] = 'no-store'
     return {'history': db.get_history(user['id'])}
+
+
+# ---------- Фото для обучения (только по явному согласию) ----------
+
+@app.post('/training-photos', status_code=201)
+def upload_training_photo(req: TrainingPhotoRequest, request: Request, response: Response):
+    check_browser_mutation(request)
+    user = current_user(request, required=True)
+    if req.consent is not True:
+        raise HTTPException(400, 'Подтвердите согласие на использование фото для обучения.')
+    app.state.limiter.check(('training-photo', user['id']), limit=20, seconds=3600,
+                           message='Можно загрузить до 20 фото в час. Попробуйте позже.')
+    if db.count_training_photos(user['id']) >= 200:
+        raise HTTPException(429, 'Достигнут лимит 200 фото для обучения. Напишите оператору, если нужно больше.')
+    try:
+        image_bytes = decode_photo(req.image)
+    except OverflowError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    relative = Path('data') / 'training_photos' / str(user['id']) / f'{secrets.token_hex(16)}.jpg'
+    target = ROOT / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(image_bytes)
+    try:
+        photo_id = db.add_training_photo(user['id'], relative.as_posix(), len(image_bytes), req.note.strip())
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    response.headers['Cache-Control'] = 'no-store'
+    return {'id': photo_id, 'count': db.count_training_photos(user['id']),
+            'message': 'Фото получено. Специалист проверит его перед использованием.'}
 
 
 # ---------- Вопрос нейросети ----------

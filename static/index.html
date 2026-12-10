@@ -39,7 +39,25 @@
       font-weight: 700;
       font-style: normal;
     }
-    
+
+    @font-face {
+      font-family: 'Nunito';
+      src: url('/fonts/nunito-latin.woff2') format('woff2');
+      font-weight: 400 900;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+    }
+
+    @font-face {
+      font-family: 'Nunito';
+      src: url('/fonts/nunito-cyrillic.woff2') format('woff2');
+      font-weight: 400 900;
+      font-style: normal;
+      font-display: swap;
+      unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -656,45 +674,22 @@
       }
     }
   </style>
-  <script src="/themes.js?v=20261122c"></script>
-  <link rel="stylesheet" href="/catalog.css?v=20261122c">
-  <link rel="stylesheet" href="/chat.css?v=20261122c">
-  <link rel="stylesheet" href="/design.css?v=20261122c">
-  <link rel="stylesheet" href="/mobile.css?v=20261122c">
-  <script src="/mobile.js?v=20261122c" defer></script>
-  <script src="/catalog.js?v=20261122c" defer></script>
+  <script src="/themes.js?v=20261202a"></script>
+  <link rel="stylesheet" href="/catalog.css?v=20261202a">
+  <link rel="stylesheet" href="/chat.css?v=20261202a">
+  <link rel="stylesheet" href="/design.css?v=20261202a">
+  <link rel="stylesheet" href="/mobile.css?v=20261202a">
+  <script src="/mobile.js?v=20261202a" defer></script>
+  <script src="/catalog.js?v=20261202a" defer></script>
 </head>
 <body>
 
-  <div class="welcome-screen is-hidden" id="welcome-screen" aria-hidden="true">
-    <div class="welcome-media" aria-hidden="true">
-      <img class="welcome-poster" src="/images/design/forest.jpg" alt="">
-      <video autoplay muted loop playsinline preload="metadata" poster="/images/design/forest.jpg">
-        <source src="/bg.mp4" type="video/mp4">
-      </video>
-    </div>
-    <div class="welcome-shade"></div>
-    <div class="welcome-panel">
-      <div class="welcome-logo" id="welcome-logo">
-        <img class="brand-logo brand-logo--welcome" src="/images/design/logo.png" alt="TerraMind">
-        <div class="tm-ai">{AI}</div>
-      </div>
-      <blockquote class="dokuchaev-quote">
-        <p>&laquo;Почва — это зеркало, в котором отражается вся окружающая природа&raquo;</p>
-        <footer>— В. В. Докучаев</footer>
-      </blockquote>
-      <div class="welcome-actions">
-        <button type="button" class="welcome-primary" id="welcome-start">начать -&gt;</button>
-      </div>
-    </div>
-  </div>
-
   <header class="mobile-shell" aria-label="TerraMind">
-    <div class="mobile-brandbar"><a class="mobile-brand" href="/" aria-label="TerraMind"><img class="brand-logo brand-logo--xs" src="/images/design/logo.png" alt="TerraMind"></a>
+    <div class="mobile-brandbar"><a class="mobile-brand" href="/" aria-label="TerraMind"><img class="brand-logo brand-logo--xs" src="/images/design/logo.png" alt="TerraMind"><span class="brand-ai">{AI}</span></a>
     <button class="burger-menu" id="burger-menu" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="sidebar"><span></span><span></span><span></span></button></div>
     <nav class="mobile-section-nav" aria-label="Разделы сайта">
-      <a class="mobile-chat-link" href="#ai-chat">ИИ-чат</a>
-      <a href="#catalog">Коллекция <span>48</span></a>
+      <a class="mobile-chat-link" href="#ai-chat" aria-current="page">ИИ-ассистент</a>
+      <a href="#catalog">Каталог <span>48</span></a>
     </nav>
   </header>
 
@@ -703,40 +698,60 @@
   <div class="sidebar" id="sidebar">
     <div class="logo">
       <img class="brand-logo brand-logo--sm" src="/images/design/logo.png" alt="TerraMind">
+      <span class="brand-ai">{AI}</span>
     </div>
     
-    <div class="nav-menu">
-      <a href="/#catalog" class="nav-item active">
-        <div class="nav-icon">
-          <svg viewBox="0 0 24 24">
-            <rect x="3" y="3" width="7" height="7"/>
-            <rect x="14" y="3" width="7" height="7"/>
-            <rect x="14" y="14" width="7" height="7"/>
-            <rect x="3" y="14" width="7" height="7"/>
-          </svg>
-        </div>
-        <span>Каталог почв</span>
-      </a>
-      <a href="/#ai-chat" class="nav-item">
-        <div class="nav-icon">
-          <svg viewBox="0 0 24 24">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
-        </div>
-        <span>ИИ-ассистент</span>
-      </a>
-      <a href="/privacy/" class="nav-item"><div class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4 5 8 8 9 3-1 8-5 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><span>Политика данных</span></a>
-      <a href="/terms/" class="nav-item"><div class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6V3Zm8 0v5h5M9 12h7M9 16h7"/></svg></div><span>Условия сервиса</span></a>
-    </div>
+    <nav class="nav-menu" aria-label="Основная навигация">
+      <div class="view-tabs" aria-label="Разделы TerraMind">
+        <a href="/#ai-chat" class="nav-item active" aria-current="page">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l1.7 4.9L18.5 9.6l-4.8 1.7L12 16.2l-1.7-4.9-4.8-1.7 4.8-1.7L12 3Z"/>
+              <path d="M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7.7-1.9Z"/>
+            </svg>
+          </div>
+          <span>ИИ-ассистент</span>
+        </a>
+        <a href="/#catalog" class="nav-item">
+          <div class="nav-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7"/>
+              <rect x="14" y="3" width="7" height="7"/>
+              <rect x="14" y="14" width="7" height="7"/>
+              <rect x="3" y="14" width="7" height="7"/>
+            </svg>
+          </div>
+          <span>Каталог почв</span>
+        </a>
+      </div>
+      <a href="/privacy/" class="nav-item nav-item--secondary"><div class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4 5 8 8 9 3-1 8-5 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><span>Политика данных</span></a>
+      <a href="/terms/" class="nav-item nav-item--secondary"><div class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6V3Zm8 0v5h5M9 12h7M9 16h7"/></svg></div><span>Условия сервиса</span></a>
+    </nav>
   </div>
 
   <div class="main-content">
     <div class="header">
-      <div class="hero-copy"><p class="hero-eyebrow">TerraMind · цифровая коллекция</p>
-      <h1>48 почвенных монолитов<br>и ИИ-почвовед</h1>
-      <p>Фотографии музейных образцов, характеристики почв и ответы на вопросы по коллекции.</p>
-      <div class="hero-actions"><a class="hero-action" href="#catalog">Смотреть каталог <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a><a class="hero-action hero-action--ghost" href="#ai-chat">Задать вопрос</a></div></div>
-      <div class="hero-profile" aria-hidden="true"><span class="hero-profile-label">48 образцов</span><span class="hero-profile-caption">Монолиты и музейные таблички</span></div>
+      <video class="hero-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true"><source src="/bg.mp4" type="video/mp4"></video>
+      <div class="hero-shade" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <p class="hero-eyebrow">Цифровой музей почвоведения · ИИ-ассистент</p>
+        <h1>Коллекция почв<br>и ИИ-почвовед</h1>
+        <p>48 монолитов с фотографиями и описаниями. Задайте вопрос ассистенту — он подскажет, где найти образец и как читать его признаки.</p>
+        <div class="hero-actions">
+          <button class="hero-action hero-action--photo" type="button" data-upload-photo>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4V8Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            Загрузить фото почвы
+          </button>
+          <a class="hero-action hero-action--ghost" href="#ai-chat" data-focus-chat>Задать вопрос <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14m0 0 6-6m-6 6-6-6"/></svg></a>
+          <a class="hero-action hero-action--ghost" href="#catalog">Открыть каталог <span class="hero-action-count">48</span></a>
+        </div>
+        <blockquote class="hero-quote">&laquo;Почва — это зеркало, в котором отражается вся окружающая природа&raquo;<cite>В. В. Докучаев</cite></blockquote>
+      </div>
+      <div class="hero-profile" aria-hidden="true">
+        <img class="hero-atom" src="/images/design/atom.svg" alt="">
+        <span class="hero-profile-label">48 образцов</span>
+        <span class="hero-profile-caption">Монолиты и музейные таблички</span>
+      </div>
     </div>
     
     <!-- SOIL_CATALOG_START -->
@@ -1142,16 +1157,36 @@
         <div class="input-area">
           <input type="text" id="chat-input" maxlength="4000" placeholder="Задайте вопрос о почве..." aria-label="Ваш вопрос" aria-describedby="upload-hint">
           <div class="input-actions">
-            <button type="button" class="upload-btn" id="attach-photo" title="Прикрепить фото" aria-label="Прикрепить фотографию" aria-describedby="upload-hint">
+            <button type="button" class="upload-btn" id="attach-photo" title="Загрузить фото почвы для анализа" aria-label="Загрузить фото почвы для анализа" aria-describedby="upload-hint">
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7l-10 10a2 2 0 0 1-2.8-2.8l9.2-9.2"/>
+                <path d="M4 8h3l1.5-2h7L17 8h3v11H4V8Z"/>
+                <circle cx="12" cy="13" r="3.2"/>
               </svg>
-              <span>Фото</span>
+              <span>Фото почвы</span>
             </button>
-            <input type="file" accept="image/jpeg,image/png,image/webp" id="file-upload" aria-label="Прикрепить фотографию к вопросу" hidden>
+            <input type="file" accept="image/jpeg,image/png,image/webp" id="file-upload" aria-label="Загрузить фотографию почвы к вопросу" hidden>
             <button type="button" id="send-btn">Отправить</button>
           </div>
         </div>
+
+        <div class="waiting-details" id="waiting-details" hidden>
+          <div class="waiting-details-head"><strong>Пока ИИ думает</strong><span>Добавьте детали — отправим их сразу после ответа.</span></div>
+          <div class="detail-chips" id="detail-chips" role="group" aria-label="Детали о вашем образце">
+            <button type="button" class="detail-chip" data-detail="Регион" aria-pressed="false">Регион</button>
+            <button type="button" class="detail-chip" data-detail="Глубина" aria-pressed="false">Глубина</button>
+            <button type="button" class="detail-chip" data-detail="Влажность" aria-pressed="false">Влажность</button>
+            <button type="button" class="detail-chip" data-detail="Растительность" aria-pressed="false">Растительность</button>
+          </div>
+          <form class="detail-form" id="detail-form" hidden>
+            <label for="detail-value" id="detail-form-label">Регион</label>
+            <div class="detail-form-row">
+              <input type="text" id="detail-value" maxlength="120" autocomplete="off" placeholder="Например: Свердловская область">
+              <button type="submit">Добавить</button>
+            </div>
+          </form>
+          <ul class="detail-collected" id="detail-collected" aria-live="polite"></ul>
+        </div>
+
         <p class="upload-error" id="upload-error" role="alert"></p>
         <p class="chat-privacy">Отправляя вопрос, вы принимаете <a href="/terms/" target="_blank" rel="noopener">условия сервиса</a>. <a href="/privacy/" target="_blank" rel="noopener">О персональных данных</a>.</p>
       </div>
@@ -1165,6 +1200,16 @@
       </div>
         <p class="upload-hint" id="upload-hint">JPEG, PNG или WebP · до 5 МБ. Можно отправить фото без текста.</p>
 
+        <div class="training-upload">
+          <div>
+            <strong>Загрузить фото для обучения</strong>
+            <p>Помогите музею собрать примеры почв. Загружайте только фото почвы без людей, документов и личных данных. Специалист проверит снимок перед использованием.</p>
+          </div>
+          <div class="training-upload-actions">
+            <button type="button" class="training-open" id="training-upload-open">Загрузить фото для обучения</button>
+            <span class="training-badge" id="training-login-badge">Требуется вход</span>
+          </div>
+        </div>
         </div>
       </details>
     </div>
@@ -1208,6 +1253,64 @@
   </dialog>
   <dialog id="account-delete-dialog" class="account-dialog" aria-labelledby="account-delete-title"><button type="button" id="close-account-delete" class="dialog-close" aria-label="Закрыть окно удаления">×</button><h2 id="account-delete-title">Удалить аккаунт?</h2><p>Ваш аккаунт и сохранённые беседы будут удалены. Восстановить их не получится.</p><form id="account-delete-form"><label>Подтвердите своим паролем<input type="password" id="account-delete-password" autocomplete="current-password" maxlength="128" required></label><p id="account-delete-error" role="alert" class="auth-error"></p><button id="account-delete-submit" class="account-danger" type="submit">Удалить аккаунт и беседы</button></form></dialog>
   <dialog id="feedback-admin-dialog" class="account-dialog" aria-labelledby="feedback-admin-title"><button type="button" id="close-feedback-admin" class="dialog-close" aria-label="Закрыть отзывы">×</button><h2 id="feedback-admin-title">Отзывы об ИИ</h2><p>Последние 50 отзывов. Видны только администраторам.</p><div id="feedback-admin-list"></div></dialog>
-  <script src="/chat.js?v=20261122c" defer></script>
+
+  <dialog id="compare-dialog" class="compare-dialog" aria-labelledby="compare-title" aria-describedby="compare-description">
+    <button type="button" class="dialog-close" id="close-compare" aria-label="Закрыть сравнение">×</button>
+    <div class="compare-content">
+      <p class="compare-eyebrow">Сравнение признаков</p>
+      <h2 id="compare-title">Ваше фото и экспонат музея</h2>
+      <p class="compare-description" id="compare-description">Поставили рядом похожий образец из коллекции. Отмеченные точки подсказывают, куда смотреть, но это не диагноз.</p>
+      <div class="compare-grid">
+        <figure class="compare-figure">
+          <div class="compare-image compare-image--user">
+            <img id="compare-user-photo" alt="Ваше фото почвы" hidden>
+            <div class="compare-placeholder" id="compare-user-placeholder">
+              <svg viewBox="0 0 110 144" aria-hidden="true"><g><rect x="22" y="32" width="66" height="104" rx="10" fill="#d8cbb0"/><path fill="#5b6245" d="M22 32h66v24H22z"/><path fill="#8b7459" d="M22 55q30 8 66-2v28H22z"/><path fill="#b59b76" d="M22 80q27-7 66 3v29H22z"/><path fill="#d6c5a5" d="M22 109q36 7 66-3v30H22z"/><path d="M55 34V17" stroke="#497d4f" stroke-width="2"/><path d="M55 26C42 25 39 16 41 12c10-1 15 5 14 14" fill="#7da567"/><path d="M55 20C55 9 62 5 70 7c0 9-6 14-15 13" fill="#a2c181"/></g></svg>
+              <span>Фото не прикреплено<br>Смотрите подсказки по признакам</span>
+            </div>
+            <div class="compare-pins" id="compare-user-pins"></div>
+          </div>
+          <figcaption><span class="compare-role">Ваше фото</span><strong id="compare-user-caption">Фото почвы</strong><span>Снято при дневном свете</span></figcaption>
+        </figure>
+        <figure class="compare-figure">
+          <div class="compare-image compare-image--museum">
+            <img id="compare-museum-photo" alt="Экспонат музея">
+            <div class="compare-pins" id="compare-museum-pins"></div>
+          </div>
+          <figcaption><span class="compare-role">Экспонат музея</span><strong id="compare-museum-name">Подбираем образец…</strong><span id="compare-museum-family"></span></figcaption>
+        </figure>
+      </div>
+      <ul class="compare-legend" id="compare-legend" aria-label="Что сравнивать"></ul>
+      <p class="compare-note">Цвет и структура на фотографии зависят от света и влажности. Для точного определения нужны место, глубина и условия съёмки.</p>
+      <div class="compare-actions">
+        <a id="compare-open-specimen" class="compare-primary" href="/soils/001/">Открыть карточку экспоната →</a>
+        <button id="compare-to-catalog" type="button" class="compare-secondary">Все 48 образцов</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="training-dialog" class="account-dialog training-dialog" aria-labelledby="training-title" aria-describedby="training-description">
+    <button type="button" class="dialog-close" id="close-training" aria-label="Закрыть загрузку фото для обучения">×</button>
+    <div class="auth-dialog-content">
+      <p class="training-eyebrow">Помощь музею</p>
+      <h2 id="training-title">Фото для обучения</h2>
+      <p id="training-description">Загрузите фотографию почвы — срез, монолит или верхний слой. Не загружайте людей, документы и личные данные: фото проверит специалист.</p>
+      <p class="training-auth-note" id="training-auth-note">Загрузка доступна только после входа в аккаунт.</p>
+      <form id="training-form">
+        <label class="training-file-label">Фотография почвы
+          <input type="file" id="training-file" accept="image/jpeg,image/png,image/webp" required>
+        </label>
+        <div class="training-preview" id="training-preview" hidden>
+          <img id="training-thumbnail" alt="Выбранное фото почвы">
+          <span id="training-file-name"></span>
+        </div>
+        <label class="training-consent"><input type="checkbox" id="training-consent"> <span>Согласен, что фото может быть использовано для обучения и улучшения ИИ-почвоведа.</span></label>
+        <p class="training-status" id="training-status" role="status"></p>
+        <button type="submit" id="training-submit" class="account-primary">Отправить фото</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="/chat.js?v=20261202a" defer></script>
 </body>
 </html>

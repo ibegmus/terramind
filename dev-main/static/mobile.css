@@ -5,7 +5,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 #mobile-chats-toggle > span { display: none; }
 .chat-help > summary { display: none; }
 @media (max-width: 1024px) {
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; display: block; width: 100%; min-width: 0; background: #f6f8f5; }
+  body { font-family: 'Nunito', 'Geoform', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; display: block; width: 100%; min-width: 0; background: #f6f8f5; }
   .mobile-shell { display: block; padding: 12px max(16px, env(safe-area-inset-left)) 0; background: #fff; border-bottom: 1px solid #e0e8df; }
   .mobile-brandbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin-bottom: 10px; }
   .mobile-brand { font-size: 21px; letter-spacing: -.8px; font-weight: 700; text-decoration: none; color: #31543e; line-height: 1.1; }
@@ -21,9 +21,20 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .sidebar.visible ~ .main-content { pointer-events: none; }
   .main-content { display: block; width: 100%; max-width: 900px; min-width: 0; margin: 0 auto; padding: 12px max(12px, env(safe-area-inset-right)) 20px; }
   html { scroll-padding-top: 12px; }
-  .main-content > .header { margin: 12px 4px 20px; }
-  .header h1 { font-size: 24px; }
-  html[data-mobile-view] .main-content > .header { display: none; }
+  .main-content > .header {
+    margin: 12px 4px 16px;
+    padding: 24px 20px;
+    min-height: 0;
+    border-radius: 16px;
+  }
+  .hero-video { display: none; }
+  .hero-shade { background: linear-gradient(135deg, #214b36, #143223); }
+  .header .hero-eyebrow { font-size: 10px; margin-bottom: 10px; }
+  .header h1 { font-size: 25px; line-height: 1.15; }
+  .header p { font-size: 13px; line-height: 1.6; }
+  .hero-actions { margin-top: 16px; }
+  .hero-action { flex: 1 1 140px; min-height: 44px; padding: 10px 12px; font-size: 12px; }
+  .hero-quote { margin-top: 16px; font-size: 12px; padding-left: 10px; }
   html[data-mobile-view=chat] #catalog, html[data-mobile-view=catalog] #ai-chat { display: none; }
   .catalog-section { margin: 0; padding: 10px 4px; }
   .catalog-heading { display: block; margin: 0 0 16px; }
@@ -164,4 +175,56 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .soil-image { background: #edeadd; }
   .chat-section { box-shadow: 0 4px 20px #263d3205; }
   .chat-window { background: #f5f6f0; }
+}
+
+/* Phone composition for the new photo, detail and comparison controls. */
+@media (max-width: 1024px) {
+  .hero-action--photo { flex-basis: 100%; }
+  .chat-onboarding { margin-bottom: 12px; padding: 13px; gap: 9px; border-radius: 13px; }
+  .chat-onboarding h3 { font-size: 15px; }
+  .chat-onboarding > p { font-size: 12px; }
+  .onboarding-steps { grid-template-columns: 1fr; gap: 6px; }
+  .onboarding-step { padding: 8px 9px; grid-template-columns: 24px minmax(0, 1fr); }
+  .onboarding-step-number { width: 24px; height: 24px; font-size: 11px; }
+  .onboarding-upload { justify-self: stretch; min-height: 44px; width: 100%; }
+  .waiting-details { padding: 10px; margin-bottom: 6px; }
+  .waiting-details-head { font-size: 11px; }
+  .waiting-details-head strong { font-size: 12px; }
+  .detail-chip { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+  .detail-form-row { flex-wrap: wrap; }
+  .detail-form input { flex: 1 1 150px; min-height: 42px; font-size: 16px; }
+  .detail-form button { flex: 0 0 auto; min-height: 42px; }
+  .detail-collected li { font-size: 10px; }
+  .answer-next-step { gap: 8px; margin-top: 12px; padding-top: 10px; }
+  .next-step-button { width: 100%; min-height: 44px; }
+  .next-step-note { font-size: 11px; }
+  .training-upload { padding: 12px; }
+  .training-upload p { font-size: 11px; }
+  .training-open { min-height: 42px; font-size: 11px; }
+  .training-badge { font-size: 9px; }
+  .compare-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); border-radius: 18px; }
+  .compare-content { max-height: calc(100dvh - 16px); padding: 22px 14px; }
+  .compare-dialog h2 { padding-right: 36px; font-size: 22px; }
+  .compare-description { font-size: 12px; }
+  .compare-grid { gap: 8px; margin-top: 14px; }
+  .compare-image { height: 190px; }
+  .compare-placeholder { padding: 8px; gap: 6px; font-size: 10px; }
+  .compare-placeholder svg { width: 46px; height: 62px; }
+  .compare-pin { width: 28px; height: 28px; font-size: 11px; }
+  .compare-figure figcaption { padding: 9px 10px; }
+  .compare-figure figcaption strong { font-size: 12px; }
+  .compare-figure figcaption > span:last-child { font-size: 10px; }
+  .compare-role { font-size: 9px; }
+  .compare-legend { grid-template-columns: 1fr; gap: 6px; margin-top: 12px; }
+  .compare-legend li { padding: 8px 9px; }
+  .compare-note { font-size: 11px; }
+  .compare-actions a, .compare-actions button { flex: 1 1 100%; min-height: 44px; }
+  .input-area { max-width: 100%; overflow: visible; }
+  .input-actions #attach-photo { flex: 0 0 40px; }
+  .input-actions #send-btn { flex: 0 0 44px; display: inline-flex; align-items: center; justify-content: center; }
+  #send-btn::before { flex: none; }
+}
+@media (max-width: 360px) {
+  .compare-image { height: 160px; }
+  .compare-pin { width: 25px; height: 25px; font-size: 10px; }
 }

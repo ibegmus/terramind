@@ -4,11 +4,19 @@
   const chatWindow=$('chat-window'), chatInput=$('chat-input'), sendBtn=$('send-btn'),
     newChatBtn=$('new-chat'), chatNotice=$('chat-notice'), fileUpload=$('file-upload'),
     photoPreview=$('photo-preview'), photoThumbnail=$('photo-thumbnail'), photoName=$('photo-name'),
-    uploadError=$('upload-error'), authDialog=$('auth-dialog');
+    uploadError=$('upload-error'), authDialog=$('auth-dialog'),
+    waitingDetails=$('waiting-details'), detailChips=$('detail-chips'), detailForm=$('detail-form'),
+    detailFormLabel=$('detail-form-label'), detailValue=$('detail-value'), detailCollected=$('detail-collected'),
+    trainingDialog=$('training-dialog'), trainingForm=$('training-form'), trainingFile=$('training-file'),
+    trainingThumbnail=$('training-thumbnail'), trainingFileName=$('training-file-name'), trainingPreview=$('training-preview'),
+    trainingConsent=$('training-consent'), trainingSubmit=$('training-submit'), trainingStatus=$('training-status'),
+    compareDialog=$('compare-dialog');
   const conversationKey='terramind-conversation', pendingJobKey='terramind-pending-job', ownerKey='terramind-conversation-owner';
   let user=null, authReady=false, authBusy=false, authMode='login', accountEpoch=0;
   let conversationId=null, conversationEpoch=0, isSending=false, isReadingPhoto=false, selectedPhoto=null;
   let newChatUntil=0, chats=[], listVersion=0, nextBefore=null, paging=false, checkingIdentity=false;
+  let detailValues=new Map(), detailEditing=null, lastAnswerText='', lastUserQuestion='', lastPhoto=null;
+  let trainingPhoto=null, trainingBusy=false, trainingAfterLogin=false;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const owner=()=>user ? `account:${user.id}` : 'guest';
   const stored=key=>{try{return sessionStorage.getItem(key);}catch{return null;}};
@@ -38,13 +46,247 @@
     $('account-label').textContent=user?user.name:'Гостевой чат';
     $('account-subtitle').textContent=user?'Ваши беседы сохраняются в аккаунте.':'Войдите, чтобы сохранять беседы и возвращаться к ним.';
     $('memory-note').textContent=user?'Беседы сохраняются до удаления. ИИ учитывает недавние сообщения выбранного чата и описание последнего фото. «Новый чат» сохраняет прежнюю беседу в списке.':'ИИ учитывает до 8 последних обменов и описание фото. Гостевая беседа хранится 30 минут без новых сообщений. В аккаунте беседы сохраняются до удаления.';
+    const badge=$('training-login-badge');
+    badge.textContent=user?'Вход выполнен':'Требуется вход';
+    badge.classList.toggle('is-ready',!!user);
+    $('training-auth-note').textContent=user?'Вы вошли: можно загрузить фото для обучения.':'Загрузка доступна только после входа в аккаунт.';
     controls();
   }
   function clearPhoto(){selectedPhoto=null;fileUpload.value='';photoPreview.hidden=true;photoThumbnail.removeAttribute('src');photoName.textContent='';}
   function hideQueue(){$('queue-banner').classList.remove('active');}
   function emptyChat(message='Здравствуйте! Что вы хотите узнать о почве?'){
-    ++conversationEpoch;saveConversation(null);savePendingJob(null);clearPhoto();isSending=false;isReadingPhoto=false;paging=false;nextBefore=null;$('older-messages').hidden=true;chatInput.value='';uploadError.textContent='';chatWindow.replaceChildren();addMessage(message,'ai');hideQueue();controls();
+    ++conversationEpoch;saveConversation(null);savePendingJob(null);clearPhoto();isSending=false;isReadingPhoto=false;paging=false;nextBefore=null;$('older-messages').hidden=true;chatInput.value='';uploadError.textContent='';chatWindow.replaceChildren();addMessage(message,'ai');showOnboarding();hideQueue();resetDetails();setDetailsVisible(false);controls();
   }
+
+  function switchToChat(){
+    const root=document.documentElement;
+    if(root.dataset.view==='catalog'||root.dataset.mobileView==='catalog'){
+      const link=document.querySelector('.mobile-chat-link')||document.querySelector('.sidebar a[href="/#ai-chat"]');
+      if(link)link.click();
+    }
+  }
+  function openPhotoPicker(){
+    if(isSending||isReadingPhoto||authBusy||!authReady)return;
+    switchToChat();
+    fileUpload.click();
+    setTimeout(()=>document.getElementById('ai-chat')?.scrollIntoView({block:'nearest',behavior:'smooth'}),60);
+  }
+  function showOnboarding(){
+    if(!chatWindow||conversationId||$('chat-onboarding'))return;
+    const card=document.createElement('section');
+    card.id='chat-onboarding';
+    card.className='chat-onboarding';
+    card.setAttribute('aria-label','Пример работы ИИ-почвоведа');
+    card.innerHTML=`<div class="chat-onboarding-head"><span class="onboarding-badge">Пример</span><h3>Как отвечает ИИ-почвовед</h3></div>
+      <ol class="onboarding-steps">
+        <li class="onboarding-step"><span class="onboarding-step-number">1</span><div><strong>Фото почвы</strong><span>Срез, монолит или верхний слой при дневном свете</span></div></li>
+        <li class="onboarding-step"><span class="onboarding-step-number">2</span><div><strong>Что удалось определить</strong><span>Тёмный гумусовый горизонт, границу слоёв, следы оглеения</span></div></li>
+        <li class="onboarding-step"><span class="onboarding-step-number">3</span><div><strong>Уточняющий вопрос</strong><span>«Где сделан снимок и на какой глубине?»</span></div></li>
+      </ol>
+      <p>Пришлите своё фото — ассистент назовёт видимые признаки и задаст один уточняющий вопрос.</p>
+      <button class="onboarding-upload" type="button" data-onboarding-upload>Загрузить своё фото</button>`;
+    card.querySelector('[data-onboarding-upload]').addEventListener('click',openPhotoPicker);
+    chatWindow.append(card);
+  }
+  function dismissOnboarding(){$('chat-onboarding')?.remove();}
+
+  const detailPlaceholders={
+    'Регион':'Например: Свердловская область',
+    'Глубина':'Например: 20–40 см от поверхности',
+    'Влажность':'Например: сухо, после дождя, у воды',
+    'Растительность':'Например: сосновый лес, луг, пашня'
+  };
+  function renderDetails(){
+    detailChips.querySelectorAll('.detail-chip').forEach(chip=>{
+      const active=detailValues.has(chip.dataset.detail);
+      chip.classList.toggle('is-added',active);
+      chip.setAttribute('aria-pressed',String(active));
+    });
+    detailCollected.replaceChildren();
+    for(const [label,value] of detailValues){
+      const item=document.createElement('li');
+      item.textContent=`${label}: ${value}`;
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='×';
+      remove.setAttribute('aria-label',`Убрать деталь «${label}»`);
+      remove.addEventListener('click',()=>{detailValues.delete(label);renderDetails();});
+      item.append(remove);
+      detailCollected.append(item);
+    }
+  }
+  function resetDetails(){detailValues.clear();detailEditing=null;detailForm.hidden=true;renderDetails();}
+  function setDetailsVisible(visible){waitingDetails.hidden=!visible;if(!visible){detailForm.hidden=true;detailEditing=null;}}
+  function editDetail(label){
+    detailEditing=label;
+    detailFormLabel.textContent=label;
+    detailValue.placeholder=detailPlaceholders[label]||'Добавьте уточнение';
+    detailValue.value=detailValues.get(label)||'';
+    detailForm.hidden=false;
+    detailValue.focus();
+  }
+  function flushDetails(){
+    if(!detailValues.size)return;
+    const parts=[...detailValues].map(([label,value])=>`${label}: ${value}`);
+    resetDetails();
+    setDetailsVisible(false);
+    sendMessage(`Уточнения по моему образцу — ${parts.join('; ')}.`);
+  }
+
+  const comparisonFeatures=[
+    {id:'humus',label:'Тёмный гумусовый горизонт',note:'Верхний слой темнее нижних, в нём больше корней и органики.',position:14,test:/гумус|черноз|дернов|торф|перегной|темн/},
+    {id:'bleach',label:'Осветлённая полоса',note:'Светлый слой под гумусом — возможный признак вымывания.',position:31,test:/подзол|осветл|белес|элюв|вымыв/},
+    {id:'gley',label:'Сизые и ржавые пятна',note:'Пятна и разводы в нижней части говорят о застое воды и оглеении.',position:52,test:/глей|огле|сиз|болот|застой|ржав/},
+    {id:'carbonate',label:'Светлые вкрапления',note:'Белые прожилки и пылеватые вкрапления могут быть карбонатами.',position:70,test:/карбонат|извест|бел|вкрапл|прожил/},
+    {id:'salt',label:'Плотный солонцеватый слой',note:'Плотный тёмный горизонт с характерной структурой.',position:45,test:/солон|столбчат|засол|натри/},
+    {id:'boundary',label:'Граница горизонтов',note:'Посмотрите, где резко меняются цвет и сложение почвы.',position:38,test:/границ|переход|горизонт|сло/},
+    {id:'roots',label:'Корни и ходы',note:'Тонкие светлые корни и тёмные ходы заметны в верхней части.',position:22,test:/корн|ход|пор|червор/},
+    {id:'clay',label:'Плотный глинистый слой',note:'Более тяжёлый на вид однородный слой ниже гумуса.',position:78,test:/глин|суглин|плотн|тяж/}
+  ];
+  const familyRules=[
+    {family:'Подзолистые',test:/подзол|подзолист|осветл|белес/},
+    {family:'Болотные и глеевые',test:/болот|торф|глей|огле|застой/},
+    {family:'Чернозёмы и луговые',test:/черноз|лугов|гумус/},
+    {family:'Серые лесные',test:/сер.*лес|лесн.*сер|темно.?сер/},
+    {family:'Каштановые',test:/каштан/},
+    {family:'Солонцы и солончаки',test:/солон|засол|столбчат/},
+    {family:'Бурые лесные',test:/бур.*лес|лесн.*бур/},
+    {family:'Аллювиальные',test:/аллюв|пойм|речн/},
+    {family:'Пустынные и субтропические',test:/пустын|субтроп|арид/}
+  ];
+  function normalizeText(value){return String(value||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9\s]+/g,' ').replace(/\s+/g,' ').trim();}
+  function catalogSpecimens(){
+    return [...document.querySelectorAll('#catalog .soil-card')].map(card=>({
+      href:card.getAttribute('href'),
+      name:card.querySelector('h3')?.textContent.trim()||'',
+      family:card.dataset.family||'',
+      search:card.dataset.search||'',
+      image:card.querySelector('.soil-image img')?.getAttribute('src')||'',
+      number:card.querySelector('.specimen-number')?.textContent.trim()||''
+    }));
+  }
+  function pickSpecimen(text){
+    const list=catalogSpecimens();
+    if(!list.length)return null;
+    const normalized=' '+normalizeText(text)+' ';
+    const numbered=normalized.match(/(?:образец|монолит|№|номер)\s*0?([1-4]?\d)\b/);
+    if(numbered){const exact=list.find(item=>Number(item.number)===Number(numbered[1]));if(exact)return exact;}
+    const families=familyRules.filter(rule=>rule.test.test(normalized)).map(rule=>rule.family);
+    const words=[...new Set(normalized.split(' ').filter(word=>word.length>=5))];
+    let best=list[0],bestScore=-1;
+    for(const item of list){
+      let score=0;
+      if(families.includes(item.family))score+=100;
+      const hay=normalizeText(`${item.name} ${item.family} ${item.search}`);
+      for(const word of words)if(hay.includes(word))score+=4;
+      if(score>bestScore){best=item;bestScore=score;}
+    }
+    return best;
+  }
+  function featuresFor(text){
+    const normalized=normalizeText(text);
+    const found=comparisonFeatures.filter(feature=>feature.test.test(normalized));
+    return (found.length?found:comparisonFeatures.slice(0,3)).slice(0,3);
+  }
+  function renderComparisonPins(container,features,museum=false){
+    container.replaceChildren();
+    features.forEach((feature,index)=>{
+      const pin=document.createElement('button');
+      pin.type='button';
+      pin.className='compare-pin';
+      pin.textContent=String(index+1);
+      pin.title=feature.label;
+      pin.setAttribute('aria-label',`${feature.label}: ${feature.note}`);
+      pin.style.top=`${museum?feature.position:[24,50,76][index]}%`;
+      pin.style.left=`${museum?[48,58,42][index]:[50,50,50][index]}%`;
+      pin.addEventListener('click',()=>{
+        const legend=document.getElementById(`compare-legend-item-${feature.id}`);
+        legend?.scrollIntoView({block:'nearest',behavior:'smooth'});
+        legend?.classList.add('is-highlighted');
+        setTimeout(()=>legend?.classList.remove('is-highlighted'),1200);
+      });
+      container.append(pin);
+    });
+  }
+  function renderComparison(specimen,features){
+    const userPhoto=$('compare-user-photo'),placeholder=$('compare-user-placeholder');
+    if(lastPhoto?.dataUrl){
+      userPhoto.src=lastPhoto.dataUrl;
+      userPhoto.hidden=false;
+      placeholder.hidden=true;
+      $('compare-user-caption').textContent='Ваше фото';
+    }else{
+      userPhoto.hidden=true;
+      userPhoto.removeAttribute('src');
+      placeholder.hidden=false;
+      $('compare-user-caption').textContent='Фото не прикреплено';
+    }
+    if(specimen){
+      $('compare-museum-photo').src=specimen.image;
+      $('compare-museum-photo').alt=`Экспонат музея: ${specimen.name}`;
+      $('compare-museum-name').textContent=`№${specimen.number} · ${specimen.name}`;
+      $('compare-museum-family').textContent=specimen.family;
+      $('compare-open-specimen').href=specimen.href;
+      $('compare-open-specimen').textContent=`Открыть карточку №${specimen.number} →`;
+    }
+    renderComparisonPins($('compare-user-pins'),features,false);
+    renderComparisonPins($('compare-museum-pins'),features,true);
+    const legend=$('compare-legend');
+    legend.replaceChildren();
+    features.forEach((feature,index)=>{
+      const item=document.createElement('li');
+      item.id=`compare-legend-item-${feature.id}`;
+      const number=document.createElement('span');
+      number.className='legend-number';
+      number.textContent=String(index+1);
+      const copy=document.createElement('div');
+      const title=document.createElement('strong');
+      title.textContent=feature.label;
+      const note=document.createElement('span');
+      note.textContent=feature.note;
+      copy.append(title,note);
+      item.append(number,copy);
+      legend.append(item);
+    });
+  }
+  function openComparison(answer,photo=null){
+    if(answer)lastAnswerText=answer;
+    if(photo?.dataUrl)lastPhoto=photo;
+    const text=`${lastUserQuestion} ${lastAnswerText}`;
+    renderComparison(pickSpecimen(text),featuresFor(text));
+    if(!compareDialog.open)compareDialog.showModal();
+  }
+
+  function setTrainingStatus(message,error=false){trainingStatus.textContent=message;trainingStatus.classList.toggle('is-error',error);}
+  function updateTrainingSubmit(){trainingSubmit.disabled=trainingBusy||!trainingPhoto||!trainingConsent.checked;}
+  function resetTraining(){
+    trainingPhoto=null;trainingFile.value='';trainingConsent.checked=false;trainingPreview.hidden=true;
+    trainingThumbnail.removeAttribute('src');trainingFileName.textContent='';setTrainingStatus('');updateTrainingSubmit();
+  }
+  function openTraining(){
+    if(trainingBusy)return;
+    if(!user){
+      trainingAfterLogin=true;
+      setAuthMode('login');
+      $('auth-description').textContent='Чтобы загрузить фото для обучения, сначала войдите в аккаунт. Мы не отправляем фото без вашего явного согласия.';
+      authDialog.showModal();
+      $('auth-email').focus();
+      chatNotice.textContent='Фото для обучения можно загрузить после входа в аккаунт.';
+      return;
+    }
+    resetTraining();
+    trainingDialog.showModal();
+  }
+  async function readPhotoFile(file){
+    if(!file)throw Error('Выберите фотографию почвы.');
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Выберите фотографию JPEG, PNG или WebP.');
+    if(file.size>5*1024*1024)throw Error('Фото слишком большое. Максимальный размер — 5 МБ.');
+    const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фото.'));reader.readAsDataURL(file);});
+    const image=new Image();image.src=dataUrl;await image.decode();
+    if(image.naturalWidth*image.naturalHeight>20000000)throw Error('Выберите фото до 20 мегапикселей.');
+    return {dataUrl,base64:dataUrl.slice(dataUrl.indexOf(',')+1)};
+  }
+
   function parseMarkdown(text){return text.replace(/\*\*(.*?)\*\*/g,'$1').replace(/\*(.*?)\*/g,'$1').replace(/__(.*?)__/g,'$1').replace(/_(.*?)_/g,'$1');}
   function renderAnswer(container,text,copyable=false){container.classList.remove('is-waiting');container.removeAttribute('data-wait-state');container.replaceChildren();for(const part of String(text||'').split(/(https?:\/\/[^\s<>]+)/g)){
     if(/^https?:\/\//.test(part)){const address=part.replace(/[.,;!?]+$/,'');try{const url=new URL(address);if(!['http:','https:'].includes(url.protocol))throw Error();const a=document.createElement('a');a.className='source-link';a.href=url.href;a.textContent=address;a.target='_blank';a.rel='noopener noreferrer';container.append(a,document.createTextNode(part.slice(address.length)));continue;}catch{}}
@@ -78,6 +320,24 @@
     });
     tools.append(copy, status);
     container.append(tools);
+  }
+  function addNextStep(container,answer,photo=null){
+    if(!container||container.querySelector('.answer-next-step'))return;
+    const box=document.createElement('div');
+    box.className='answer-next-step';
+    const label=document.createElement('span');
+    label.className='next-step-label';
+    label.textContent='Следующий шаг';
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='next-step-button';
+    button.textContent='Сравнить с образцом';
+    button.addEventListener('click',()=>openComparison(answer,photo));
+    const note=document.createElement('p');
+    note.className='next-step-note';
+    note.textContent='Поставим рядом похожий экспонат музея и отметим, куда смотреть.';
+    box.append(label,button,note);
+    container.append(box);
   }
   function messageNode(text,sender,photo,copyable=false){const div=document.createElement('div');div.className=`message ${sender}`;if(sender==='ai')renderAnswer(div,text,copyable);else div.textContent=text;if(photo){const image=document.createElement('img');image.src=photo.dataUrl;image.alt='Фотография, отправленная нейросети';div.append(image);}return div;}
   function addMessage(text,sender,photo=null){const div=messageNode(text,sender,photo);chatWindow.append(div);chatWindow.scrollTop=chatWindow.scrollHeight;return div;}
@@ -166,18 +426,18 @@
 
   function renderChatList(){const list=$('saved-chat-list');list.replaceChildren();if(!user)return;for(const chat of chats){const item=document.createElement('div');item.className='saved-chat-item'+(chat.conversation_id===conversationId?' active':'');const open=document.createElement('button');open.type='button';open.className='saved-chat-open';open.dataset.conversationId=chat.conversation_id;const title=document.createElement('strong');title.textContent=chat.title||'Новая беседа';const date=document.createElement('small');const parsed=new Date(chat.updated_at);date.textContent=Number.isNaN(parsed.getTime())?'Сохранено':parsed.toLocaleDateString('ru-RU',{day:'numeric',month:'short'});open.append(title,date);open.addEventListener('click',()=>openChat(chat.conversation_id));const remove=document.createElement('button');remove.type='button';remove.className='saved-chat-delete';remove.textContent='×';remove.setAttribute('aria-label',`Удалить беседу «${chat.title||'Новая беседа'}»`);remove.addEventListener('click',()=>removeChat(chat));item.append(open,remove);list.append(item);}}
   async function refreshChats(){if(!user)return;const epoch=accountEpoch,version=++listVersion;$('saved-chat-status').textContent='Загружаем беседы…';try{const data=await request('/conversations');if(epoch!==accountEpoch||version!==listVersion)return;chats=data.conversations||[];renderChatList();$('saved-chat-status').textContent=chats.length?`${chats.length} из 50 бесед · нажмите, чтобы продолжить`:'Здесь появится ваша первая сохранённая беседа.';}catch(error){if(epoch!==accountEpoch||version!==listVersion)return;if(error.status===401){lostAccount();return;}$('saved-chat-status').textContent='Не удалось загрузить список. Нажмите «Обновить».';}}
-  async function waitForAnswer(jobId,div,epoch){let errors=0;while(epoch===conversationEpoch){let job;try{job=await request(`/ask/jobs/${encodeURIComponent(jobId)}`);}catch(error){if(epoch!==conversationEpoch)return;if(error.status&&error.status<500)throw error;waiting(div,'Временно нет связи. Продолжаем ждать ваш ответ…');await delay(Math.min(++errors*2000,10000));continue;}if(epoch!==conversationEpoch)return;errors=0;if(job.conversation_id)saveConversation(job.conversation_id);if(job.status==='done'){renderAnswer(div,job.answer,true);refreshUsage();return;}if(job.status==='failed')throw Error(job.error||'Не удалось получить ответ. Попробуйте ещё раз.');updateQueue(job,div);await delay(1000);}}
-  async function sendMessage(question){question=question.trim();if(isSending||isReadingPhoto||authBusy||!authReady||(!question&&!selectedPhoto))return;if(question.length>4000){uploadError.textContent='Вопрос слишком длинный. Максимум — 4000 символов.';return;}const epoch=conversationEpoch,identity=accountEpoch,wasGuest=!user,oldId=conversationId;isSending=true;controls();uploadError.textContent='';chatNotice.textContent='';const photo=selectedPhoto;addMessage(question||'Что изображено на этом фото?','user',photo);const div=addMessage('','ai');waiting(div,'Отправляем запрос…');try{const job=await request('/ask/jobs',{method:'POST',body:{text:question,image:photo?photo.base64:null,conversation_id:oldId},timeout:0});if(epoch!==conversationEpoch||identity!==accountEpoch){if(wasGuest&&job.conversation_id)request(`/conversations/${encodeURIComponent(job.conversation_id)}`,{method:'DELETE'}).catch(()=>{});if(!wasGuest&&identity===accountEpoch)refreshChats();return;}saveConversation(job.conversation_id);savePendingJob(job.job_id);chatInput.value='';clearPhoto();updateQueue(job,div);if(user)refreshChats();await waitForAnswer(job.job_id,div,epoch);}catch(error){if(epoch===conversationEpoch){chatError(error,div);if(error.status===429)refreshUsage(true);}}finally{if(epoch===conversationEpoch){savePendingJob(null);hideQueue();isSending=false;controls();chatInput.focus();chatWindow.scrollTop=chatWindow.scrollHeight;if(user)refreshChats();}}}
+  async function waitForAnswer(jobId,div,epoch,photo=null){let errors=0;while(epoch===conversationEpoch){let job;try{job=await request(`/ask/jobs/${encodeURIComponent(jobId)}`);}catch(error){if(epoch!==conversationEpoch)return false;if(error.status&&error.status<500)throw error;waiting(div,'Временно нет связи. Продолжаем ждать ваш ответ…');await delay(Math.min(++errors*2000,10000));continue;}if(epoch!==conversationEpoch)return false;errors=0;if(job.conversation_id)saveConversation(job.conversation_id);if(job.status==='done'){renderAnswer(div,job.answer,true);lastAnswerText=job.answer||'';addNextStep(div,job.answer,photo||lastPhoto);refreshUsage();return true;}if(job.status==='failed')throw Error(job.error||'Не удалось получить ответ. Попробуйте ещё раз.');updateQueue(job,div);await delay(1000);}return false;}
+  async function sendMessage(question){question=question.trim();if(isSending||isReadingPhoto||authBusy||!authReady||(!question&&!selectedPhoto))return;if(question.length>4000){uploadError.textContent='Вопрос слишком длинный. Максимум — 4000 символов.';return;}const epoch=conversationEpoch,identity=accountEpoch,wasGuest=!user,oldId=conversationId,photo=selectedPhoto;isSending=true;dismissOnboarding();resetDetails();setDetailsVisible(true);controls();uploadError.textContent='';chatNotice.textContent='';lastUserQuestion=question||'Что изображено на этом фото?';if(photo)lastPhoto=photo;addMessage(lastUserQuestion,'user',photo);const div=addMessage('','ai');waiting(div,'Отправляем запрос…');let completed=false;try{const job=await request('/ask/jobs',{method:'POST',body:{text:question,image:photo?photo.base64:null,conversation_id:oldId},timeout:0});if(epoch!==conversationEpoch||identity!==accountEpoch){if(wasGuest&&job.conversation_id)request(`/conversations/${encodeURIComponent(job.conversation_id)}`,{method:'DELETE'}).catch(()=>{});if(!wasGuest&&identity===accountEpoch)refreshChats();return;}saveConversation(job.conversation_id);savePendingJob(job.job_id);chatInput.value='';clearPhoto();updateQueue(job,div);if(user)refreshChats();completed=await waitForAnswer(job.job_id,div,epoch,photo);}catch(error){if(epoch===conversationEpoch){chatError(error,div);if(error.status===429)refreshUsage(true);}}finally{if(epoch===conversationEpoch){savePendingJob(null);hideQueue();isSending=false;controls();chatInput.focus();chatWindow.scrollTop=chatWindow.scrollHeight;setDetailsVisible(false);if(!completed)resetDetails();if(user)refreshChats();if(completed)flushDetails();}}}
   function addTurns(turns,prepend=false){const fragment=document.createDocumentFragment();for(const turn of turns){fragment.append(messageNode(turn.question+(turn.has_image?' [с фото]':''),'user'),messageNode(turn.answer,'ai',null,true));}if(prepend)chatWindow.prepend(fragment);else chatWindow.append(fragment);}
-  async function openChat(id){if(authBusy||!authReady)return;const epoch=++conversationEpoch;saveConversation(id);savePendingJob(null);clearPhoto();chatInput.value='';isSending=true;isReadingPhoto=false;nextBefore=null;$('older-messages').hidden=true;hideQueue();controls();chatWindow.replaceChildren();const div=addMessage('Загружаем беседу…','ai');try{const data=await request(`/conversations/${encodeURIComponent(id)}`);if(epoch!==conversationEpoch)return;chatWindow.replaceChildren();addTurns(data.turns||[]);if(!chatWindow.children.length)addMessage('Здравствуйте! Что вы хотите узнать о почве?','ai');nextBefore=data.has_more?data.next_before:null;$('older-messages').hidden=!nextBefore;chatNotice.textContent='';chatWindow.scrollTop=chatWindow.scrollHeight;if(data.active_job_id){savePendingJob(data.active_job_id);const waitingDiv=addMessage('','ai');waiting(waitingDiv,'Продолжаем ждать ответ…');await waitForAnswer(data.active_job_id,waitingDiv,epoch);}}catch(error){if(epoch!==conversationEpoch)return;const target=div.isConnected?div:addMessage('','ai');chatError(error,target);}finally{if(epoch===conversationEpoch){savePendingJob(null);isSending=false;hideQueue();controls();refreshUsage();if(user)refreshChats();}}}
+  async function openChat(id){if(authBusy||!authReady)return;const epoch=++conversationEpoch;saveConversation(id);savePendingJob(null);clearPhoto();lastPhoto=null;lastAnswerText='';lastUserQuestion='';chatInput.value='';isSending=true;isReadingPhoto=false;nextBefore=null;$('older-messages').hidden=true;hideQueue();dismissOnboarding();resetDetails();setDetailsVisible(false);controls();chatWindow.replaceChildren();const div=addMessage('Загружаем беседу…','ai');try{const data=await request(`/conversations/${encodeURIComponent(id)}`);if(epoch!==conversationEpoch)return;chatWindow.replaceChildren();addTurns(data.turns||[]);if(!chatWindow.children.length)addMessage('Здравствуйте! Что вы хотите узнать о почве?','ai');nextBefore=data.has_more?data.next_before:null;$('older-messages').hidden=!nextBefore;chatNotice.textContent='';chatWindow.scrollTop=chatWindow.scrollHeight;if(data.active_job_id){savePendingJob(data.active_job_id);const waitingDiv=addMessage('','ai');waiting(waitingDiv,'Продолжаем ждать ответ…');await waitForAnswer(data.active_job_id,waitingDiv,epoch);}}catch(error){if(epoch!==conversationEpoch)return;const target=div.isConnected?div:addMessage('','ai');chatError(error,target);}finally{if(epoch===conversationEpoch){savePendingJob(null);isSending=false;hideQueue();controls();refreshUsage();if(user)refreshChats();}}}
   async function removeChat(chat){if(authBusy||!confirm(`Удалить беседу «${chat.title||'Новая беседа'}»? Это действие нельзя отменить.`))return;const identity=accountEpoch;try{await request(`/conversations/${encodeURIComponent(chat.conversation_id)}`,{method:'DELETE'});if(identity!==accountEpoch)return;if(conversationId===chat.conversation_id){emptyChat();chatNotice.textContent='Беседа удалена.';}await refreshChats();}catch(error){if(identity===accountEpoch){if(error.status===401)lostAccount();else chatNotice.textContent=error.message;}}}
   newChatBtn.addEventListener('click',async()=>{if(Date.now()<newChatUntil||authBusy||!authReady)return;newChatUntil=Date.now()+2000;const previous=conversationId,wasGuest=!user;emptyChat();const epoch=conversationEpoch;chatNotice.textContent=wasGuest?'Новая беседа. Предыдущая память очищается.':'Новая беседа. Прежний чат сохранён в списке.';setTimeout(controls,2050);chatInput.focus();if(previous&&wasGuest){try{await request(`/conversations/${encodeURIComponent(previous)}`,{method:'DELETE'});}catch(error){if(epoch===conversationEpoch)chatNotice.textContent='Новая беседа начата. Очистку прежней памяти подтвердить не удалось; она истечёт автоматически.';}}if(user)refreshChats();});
   $('older-messages').addEventListener('click',async()=>{if(!nextBefore||paging||!conversationId)return;const epoch=conversationEpoch,id=conversationId;paging=true;$('older-messages').disabled=true;try{const data=await request(`/conversations/${encodeURIComponent(id)}?before=${encodeURIComponent(nextBefore)}`);if(epoch!==conversationEpoch)return;const height=chatWindow.scrollHeight,position=chatWindow.scrollTop;addTurns(data.turns||[],true);chatWindow.scrollTop=position+chatWindow.scrollHeight-height;nextBefore=data.has_more?data.next_before:null;$('older-messages').hidden=!nextBefore;}catch(error){if(epoch===conversationEpoch)chatNotice.textContent=error.message;}finally{if(epoch===conversationEpoch){paging=false;$('older-messages').disabled=false;}}});
   $('refresh-chats').addEventListener('click',refreshChats);
   function setAuthMode(mode){authMode=mode;const register=mode==='register';$('auth-title').textContent=register?'Создайте аккаунт':'С возвращением';$('auth-description').textContent=register?'Сохраняйте беседы и продолжайте их в любое время.':'Войдите, чтобы продолжить сохранённую беседу.';$('auth-name-label').hidden=!register;$('auth-name').required=register;$('auth-terms-label').hidden=!register;$('auth-terms').required=register;$('password-hint').hidden=!register;$('auth-password').minLength=register?12:1;$('auth-password').type='password';$('toggle-auth-password').textContent='Показать';$('toggle-auth-password').setAttribute('aria-pressed','false');$('auth-password').autocomplete=register?'new-password':'current-password';$('auth-submit').textContent=register?'Создать аккаунт':'Войти';$('auth-login-tab').setAttribute('aria-pressed',String(!register));$('auth-register-tab').setAttribute('aria-pressed',String(register));$('auth-error').textContent='';}
-  $('open-auth').addEventListener('click',()=>{setAuthMode('login');authDialog.showModal();$('auth-email').focus();});$('close-auth').addEventListener('click',()=>authDialog.close());$('auth-login-tab').addEventListener('click',()=>setAuthMode('login'));$('auth-register-tab').addEventListener('click',()=>setAuthMode('register'));
+  $('open-auth').addEventListener('click',()=>{setAuthMode('login');authDialog.showModal();$('auth-email').focus();});$('close-auth').addEventListener('click',()=>{trainingAfterLogin=false;authDialog.close();});$('auth-login-tab').addEventListener('click',()=>setAuthMode('login'));$('auth-register-tab').addEventListener('click',()=>setAuthMode('register'));
   for(const dialog of [authDialog,$('account-delete-dialog'),$('security-dialog')])dialog.addEventListener('cancel',event=>{if(authBusy)event.preventDefault();});
-  $('auth-form').addEventListener('submit',async event=>{event.preventDefault();if(authBusy)return;authBusy=true;controls();$('auth-error').textContent='';const register=authMode==='register';const body={email:$('auth-email').value.trim(),password:$('auth-password').value};if(register){body.name=$('auth-name').value.trim();body.terms_accepted=$('auth-terms').checked;}try{const data=await request(register?'/register':'/login',{method:'POST',body});++accountEpoch;user=data.user;authReady=true;chats=[];emptyChat();accountView();authDialog.close();$('auth-password').value='';$('auth-terms').checked=false;chatNotice.textContent=register?'Аккаунт создан. Новые беседы будут сохраняться автоматически.':'Вы вошли. Выберите сохранённую беседу или начните новую.';await refreshChats();}catch(error){$('auth-error').textContent=error.message+(error.status===429&&error.retry?` Повторите через ${error.retry} с.`:'');}finally{authBusy=false;controls();}});
+  $('auth-form').addEventListener('submit',async event=>{event.preventDefault();if(authBusy)return;authBusy=true;controls();$('auth-error').textContent='';const register=authMode==='register';const body={email:$('auth-email').value.trim(),password:$('auth-password').value};if(register){body.name=$('auth-name').value.trim();body.terms_accepted=$('auth-terms').checked;}try{const data=await request(register?'/register':'/login',{method:'POST',body});++accountEpoch;user=data.user;authReady=true;chats=[];emptyChat();accountView();authDialog.close();$('auth-password').value='';$('auth-terms').checked=false;chatNotice.textContent=register?'Аккаунт создан. Новые беседы будут сохраняться автоматически.':'Вы вошли. Выберите сохранённую беседу или начните новую.';await refreshChats();if(trainingAfterLogin){trainingAfterLogin=false;setTimeout(openTraining,0);}}catch(error){$('auth-error').textContent=error.message+(error.status===429&&error.retry?` Повторите через ${error.retry} с.`:'');}finally{authBusy=false;controls();}});
   $('logout-btn').addEventListener('click',async()=>{if(authBusy)return;authBusy=true;controls();try{await request('/logout',{method:'POST'});++accountEpoch;resetAccountForms();user=null;chats=[];emptyChat();accountView();chatNotice.textContent='Вы вышли. Сохранённые беседы доступны после входа.';}catch(error){chatNotice.textContent='Не удалось выйти из аккаунта. Проверьте соединение и попробуйте снова.';}finally{authBusy=false;controls();}});
   function resetAccountForms() {
     $('password-form').reset();
@@ -225,54 +485,16 @@
   $('burger-menu').addEventListener('click',()=>{const visible=$('sidebar').classList.toggle('visible');$('burger-menu').setAttribute('aria-expanded',String(visible));$('overlay').classList.toggle('active');});$('overlay').addEventListener('click',()=>{$('sidebar').classList.remove('visible');$('burger-menu').setAttribute('aria-expanded','false');$('overlay').classList.remove('active');});
   $('attach-photo').addEventListener('click',()=>fileUpload.click());$('remove-photo').addEventListener('click',clearPhoto);
   fileUpload.addEventListener('change',async()=>{const file=fileUpload.files[0];if(!file||isSending)return;clearPhoto();uploadError.textContent='';if(!['image/jpeg','image/png','image/webp'].includes(file.type)){uploadError.textContent='Выберите фотографию JPEG, PNG или WebP.';return;}if(file.size>5*1024*1024){uploadError.textContent='Фото слишком большое. Максимальный размер — 5 МБ.';return;}const epoch=conversationEpoch;isReadingPhoto=true;controls();try{const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фото.'));reader.readAsDataURL(file);});const image=new Image();image.src=dataUrl;await image.decode();if(epoch!==conversationEpoch)return;if(image.naturalWidth*image.naturalHeight>20000000)throw Error('Выберите фото до 20 мегапикселей.');selectedPhoto={dataUrl,base64:dataUrl.slice(dataUrl.indexOf(',')+1)};photoThumbnail.src=dataUrl;photoName.textContent=file.name;photoPreview.hidden=false;chatInput.focus();}catch(error){if(epoch===conversationEpoch){clearPhoto();uploadError.textContent=error.name==='EncodingError'?'Файл повреждён или не является фотографией.':error.message;}}finally{if(epoch===conversationEpoch){isReadingPhoto=false;controls();}}});
+  document.querySelectorAll('[data-upload-photo]').forEach(button=>button.addEventListener('click',openPhotoPicker));
+  detailChips.addEventListener('click',event=>{const chip=event.target.closest('.detail-chip');if(!chip)return;editDetail(chip.dataset.detail);});
+  detailForm.addEventListener('submit',event=>{event.preventDefault();const value=detailValue.value.trim();if(!detailEditing)return;if(!value){detailValue.focus();return;}detailValues.set(detailEditing,value);detailForm.hidden=true;detailEditing=null;detailValue.value='';renderDetails();});
+  $('training-upload-open').addEventListener('click',openTraining);
+  $('close-training').addEventListener('click',()=>{if(!trainingBusy)trainingDialog.close();});
+  trainingFile.addEventListener('change',async()=>{if(trainingBusy)return;trainingPhoto=null;trainingPreview.hidden=true;trainingThumbnail.removeAttribute('src');trainingFileName.textContent='';setTrainingStatus('');updateTrainingSubmit();const file=trainingFile.files[0];if(!file)return;try{const photo=await readPhotoFile(file);trainingPhoto=photo;trainingThumbnail.src=photo.dataUrl;trainingFileName.textContent=file.name;trainingPreview.hidden=false;}catch(error){setTrainingStatus(error.message,true);}updateTrainingSubmit();});
+  trainingConsent.addEventListener('change',updateTrainingSubmit);
+  trainingForm.addEventListener('submit',async event=>{event.preventDefault();if(trainingBusy)return;if(!user){trainingDialog.close();openTraining();return;}if(!trainingPhoto){setTrainingStatus('Сначала выберите фотографию почвы.',true);return;}if(!trainingConsent.checked){setTrainingStatus('Подтвердите согласие на использование фото для обучения.',true);return;}trainingBusy=true;updateTrainingSubmit();setTrainingStatus('Отправляем фото…');try{await request('/training-photos',{method:'POST',body:{image:trainingPhoto.base64,consent:true}});resetTraining();setTrainingStatus('Спасибо! Фото отправлено — специалист проверит его перед использованием.');trainingSubmit.textContent='Отправлено';setTimeout(()=>{trainingSubmit.textContent='Отправить фото';if(trainingDialog.open)trainingDialog.close();},1600);}catch(error){if(error.status===401){trainingDialog.close();lostAccount();openTraining();}else setTrainingStatus(error.message,true);}finally{trainingBusy=false;updateTrainingSubmit();}});
+  $('close-compare').addEventListener('click',()=>compareDialog.close());
+  $('compare-to-catalog').addEventListener('click',()=>{compareDialog.close();const link=document.querySelector('.sidebar a[href="/#catalog"]');if(link)link.click();else location.hash='#catalog';});
   sendBtn.addEventListener('click',()=>sendMessage(chatInput.value));chatInput.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();sendMessage(chatInput.value);}});document.querySelectorAll('.quick-btn').forEach(button=>button.addEventListener('click',()=>sendMessage(button.dataset.q)));
-  const welcomeScreen=$('welcome-screen');
-  if(welcomeScreen){
-    const welcomeSeen='terramind-welcome-seen';
-    const canShowWelcome=!location.hash && ['/', '/index.html'].includes(location.pathname);
-    let welcomeWasSeen=false;
-    try{welcomeWasSeen=sessionStorage.getItem(welcomeSeen)==='1';}catch{}
-    const forceWelcome=new URLSearchParams(location.search).has('welcome');
-    if(canShowWelcome&&(!welcomeWasSeen||forceWelcome)){welcomeScreen.classList.remove('is-hidden');welcomeScreen.setAttribute('aria-hidden','false');}
-    const closeWelcome=()=>{welcomeScreen.classList.add('is-hidden');welcomeScreen.setAttribute('aria-hidden','true');try{sessionStorage.setItem(welcomeSeen,'1');}catch{}};
-    const reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const flyLogoToHeader=(logo,target)=>{
-      const from=logo.getBoundingClientRect(),to=target.getBoundingClientRect();
-      if(!from.width||!to.width)return null;
-      const clone=logo.cloneNode(true);
-      clone.classList.add('logo-fly');clone.setAttribute('aria-hidden','true');
-      Object.assign(clone.style,{left:`${from.left}px`,top:`${from.top}px`,width:`${from.width}px`,height:`${from.height}px`});
-      document.body.appendChild(clone);
-      const scale=Math.min(to.width/from.width,to.height/from.height,1);
-      const dx=(to.left+to.width/2)-(from.left+from.width/2),dy=(to.top+to.height/2)-(from.top+from.height/2);
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        clone.style.transition='transform .62s cubic-bezier(.22,.8,.24,1), opacity .62s ease';
-        clone.style.transform=`translate(${dx}px, ${dy}px) scale(${scale})`;
-        clone.style.opacity='.94';
-      }));
-      return clone;
-    };
-    const startWelcome=()=>{
-      const logo=document.querySelector('#welcome-logo .brand-logo');
-      const targets=[...document.querySelectorAll('.mobile-brand .brand-logo, .sidebar .logo .brand-logo')];
-      const target=targets.find(el=>el.getBoundingClientRect().width>0);
-      if(reduceMotion||!logo||!target){closeWelcome();window.scrollTo({top:0,behavior:'auto'});return;}
-      welcomeScreen.classList.add('is-leaving');
-      window.setTimeout(()=>{
-        const flying=flyLogoToHeader(logo,target);
-        if(!flying){closeWelcome();return;}
-        window.setTimeout(()=>{
-          flying.remove();
-          closeWelcome();
-          target.classList.add('logo-landed');
-          window.setTimeout(()=>target.classList.remove('logo-landed'),900);
-          window.scrollTo({top:0,behavior:'smooth'});
-        },760);
-      },300);
-    };
-    const welcomeStart=$('welcome-start'),welcomeLogin=$('welcome-login');
-    if(welcomeStart)welcomeStart.addEventListener('click',startWelcome);
-    if(welcomeLogin)welcomeLogin.addEventListener('click',()=>{closeWelcome();$('open-auth').click();});
-  }
-  controls();checkIdentity(true);
+  controls();showOnboarding();checkIdentity(true);
 })();

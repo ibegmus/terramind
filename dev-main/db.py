@@ -4,8 +4,9 @@ import hashlib
 import secrets
 import os
 from contextlib import contextmanager
+from pathlib import Path
 
-from storage import default_database_path, prepare_database_path
+from storage import default_database_path, prepare_database_path, ROOT
 from password_security import hash_password, password_matches, needs_upgrade
 
 DB_FILE = default_database_path()
@@ -74,6 +75,16 @@ def init_db():
             content    TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+
+        -- Opt-in photos uploaded by signed-in users for future training.
+        CREATE TABLE IF NOT EXISTS training_photos (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            path       TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            note       TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
         """)
         conn.execute("BEGIN IMMEDIATE")
         additions = {
@@ -101,6 +112,7 @@ def init_db():
         usage.init(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS conversations_owner ON conversations(user_id, updated_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS training_photos_owner ON training_photos(user_id, created_at)")
         conn.execute("UPDATE sessions SET expires_at = datetime(created_at, '+30 days') WHERE expires_at IS NULL")
         # Old versions had no conversation grouping. Preserve each exchange in
         # its own saved conversation rather than inventing relationships.
@@ -218,12 +230,21 @@ def revoke_session(token):
 
 
 def delete_user(user_id):
+    paths = []
     with get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
+        paths = [row["path"] for row in conn.execute(
+            "SELECT path FROM training_photos WHERE user_id = ?", (user_id,))]
         conn.execute("DELETE FROM messages WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-        return conn.execute("DELETE FROM users WHERE id = ?", (user_id,)).rowcount > 0
+        deleted = conn.execute("DELETE FROM users WHERE id = ?", (user_id,)).rowcount > 0
+    for relative in paths:
+        try:
+            (Path(ROOT) / relative).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return deleted
 
 
 # ---------- Сообщения ----------
@@ -269,6 +290,24 @@ def list_knowledge():
             "SELECT id, title, created_at FROM knowledge ORDER BY id DESC"
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+# ---------- Фото для обучения ----------
+
+def add_training_photo(user_id: int, path: str, size_bytes: int, note: str = '') -> int:
+    with get_conn() as conn:
+        cursor = conn.execute(
+            "INSERT INTO training_photos (user_id, path, size_bytes, note) VALUES (?, ?, ?, ?)",
+            (user_id, path, size_bytes, note),
+        )
+        return cursor.lastrowid
+
+
+def count_training_photos(user_id: int) -> int:
+    with get_conn() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM training_photos WHERE user_id = ?", (user_id,)
+        ).fetchone()[0]
 
 # ---------- Монолиты ----------
 

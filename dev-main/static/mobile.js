@@ -32,8 +32,8 @@
 
   function showSection(name, updateAddress = false) {
     markNavigation(name);
-    if (!mobile.matches) return;
     root.dataset.mobileView = name;
+    root.dataset.view = name;
     for (const link of links) {
       const active = (link.hash === '#catalog') === (name === 'catalog');
       if (active) link.setAttribute('aria-current', 'page');
@@ -48,24 +48,24 @@
   }
 
   function fit() {
-    if (mobile.matches) {
-      const search = new URL(location.href).searchParams;
-      const requested = location.hash === '#catalog' || (!location.hash && (search.has('q') || search.has('family')));
-      showSection(requested ? 'catalog' : 'chat');
-      help.open = false;
-    } else {
-      delete root.dataset.mobileView;
-      markNavigation(location.hash === '#ai-chat' ? 'chat' : 'catalog');
-      help.open = true;
-    }
+    const search = new URL(location.href).searchParams;
+    const requested = location.hash === '#catalog' || (!location.hash && (search.has('q') || search.has('family')));
+    showSection(requested ? 'catalog' : 'chat');
+    help.open = !mobile.matches;
     updateViewport();
   }
 
   document.addEventListener('click', event => {
     const link = event.target.closest('a');
-    if (mobile.matches && link?.origin === location.origin && link.pathname === location.pathname && ['#catalog', '#ai-chat'].includes(link.hash)) {
+    const samePage = link && link.origin === location.origin &&
+      link.pathname.replace(/index\.html$/, '/') === location.pathname.replace(/index\.html$/, '/');
+    if (samePage && ['#catalog', '#ai-chat'].includes(link.hash)) {
       event.preventDefault();
-      showSection(link.hash === '#catalog' ? 'catalog' : 'chat', true);
+      const view = link.hash === '#catalog' ? 'catalog' : 'chat';
+      showSection(view, true);
+      if (view === 'chat' && link.hasAttribute('data-focus-chat')) {
+        requestAnimationFrame(() => document.getElementById('chat-input')?.focus());
+      }
     }
     if (event.target.closest('.saved-chat-open')) {
       saved.classList.remove('is-expanded');
